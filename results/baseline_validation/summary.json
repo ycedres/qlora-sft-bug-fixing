@@ -1,0 +1,95 @@
+{
+  "split": "validation",
+  "total": 21,
+  "resolved": 0,
+  "by_status": {
+    "patch_failed": 15,
+    "tests_failed": 6
+  },
+  "results": [
+    {
+      "id": "salt-synthetic-000004",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000007",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000018",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000019",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000028",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000029",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000030",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000031",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000032",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000033",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000068",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000069",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000078",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000081",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000082",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000083",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000084",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000085",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000090",
+      "status": "tests_failed"
+    },
+    {
+      "id": "salt-synthetic-000098",
+      "status": "patch_failed"
+    },
+    {
+      "id": "salt-synthetic-000099",
+      "status": "patch_failed"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Environment and large artifacts (recreated by the steps in README.md)
+.venv/
+__pycache__/
+models/
+out/
+data/
+
+# Local-only files: logs contain machine paths; .bak are pre-fix copies
+train.log
+*.gen.log
+*.bak
+
+# Keep only each evaluation's summary; per-example patches and logs stay local
+results/*/*
+!results/*/summary.json

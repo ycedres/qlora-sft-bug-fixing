@@ -13,10 +13,12 @@ are added to their entry, so every row in the summary is comparable.
 
 | Exp | Date | Model | Train data | Train rows | Val resolved | Test resolved (/40) | Notes |
 |---|---|---|---|---|---|---|---|
-| 0 | 2026-12-02 | Qwen2.5-Coder-1.5B, untrained | — | — | 0/21 (old split) | 2 | patch failed 29, tests failed 9 |
+| 0 | 2026-12-02 | Qwen2.5-Coder-1.5B, untrained | — | — | 1/38 (0/21 old split) | 2 | patch failed 29, tests failed 9 |
 | 1 | 2026-12-02 | Qwen2.5-Coder-1.5B, QLoRA | 100-record release, `train.jsonl` | 52 | 2/21 (old split) | 2 | patch failed 22, tests failed 16 |
 | 2b | 2026-12-04 | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train.jsonl` | 222 | 1/38 (ckpt-28) | 4 | patch failed 17, tests failed 19 |
 | 2 | 2026-12-04 | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train_augmented.jsonl` | 444 | 2/38 (ckpt-56) | 2 | patch failed 21, tests failed 17 |
+| 3-base | 2026-12-04 | Qwen2.5-Coder-3B, untrained | — | — | 0/38 | 3 | patch failed 30, tests failed 7 |
+| 3 | 2026-12-04 | Qwen2.5-Coder-3B, QLoRA | 300-record release, `train.jsonl` | 222 | 4/38 (ckpt-28) | 6 | patch failed 17, tests failed 17 |
 
 ---
 
@@ -186,7 +188,7 @@ checkpoint; it resolved 0/38, like Exp 2b's.
 
 | Run | Resolved | Patch failed | Tests failed | Touches the buggy line |
 |---|---|---|---|---|
-| Exp 0: untrained | 2 | 29 | 9 | — |
+| Exp 0: untrained | 2 | 29 | 9 | 7 |
 | Exp 1: 52 records | 2 | 22 | 16 | 6 |
 | Exp 2b: 222 records | 4 | 17 | 19 | 6 |
 | **Exp 2: 222 records + augmentation** | **2** | 21 | 17 | 7 |
@@ -213,3 +215,76 @@ epochs (one or two), since the first epoch was always the best.
 
 **Predictions and results:** `predictions/exp2_ckpt*_validation.jsonl`,
 `predictions/exp2_ckpt56_test40.jsonl`; `results/exp2_*`.
+
+---
+
+## Exp 3 — 3B model (2026-12-04)
+
+**Question.** Is the model size the limit? Same as Exp 2b (the best 1.5B run
+on test) with one change: Qwen2.5-Coder-3B-Instruct instead of 1.5B.
+
+**Inputs**
+- Code: sft-trial commit `4ce9d07` plus uncommitted `LAB_BOOK.md` / `.gitignore`
+  changes; `train.py` unchanged (its output folder is still named
+  `out/qwen-coder-1.5b-lora`; moved afterwards).
+- Model: Qwen2.5-Coder-3B-Instruct, downloaded 2026-12-04 to
+  `models/qwen2.5-coder-3b-instruct` (license: Qwen Research, not Apache 2.0).
+- Dataset: generator commit `0659f8b`, `TRAIN_FILE=train.jsonl`
+  (222 / 38 / 40). Masking check: ok on 222 examples.
+- Training settings: as Exp 2b → 28 steps per epoch, 112 total.
+- Checkpoints: `out/exp3-qwen3b-lora/checkpoint-28`, `-56`, `-84`, `-112`.
+
+**Training**
+- 11 min 36 s, peak 3.37 GiB VRAM.
+- Training loss 0.39 → 0.04. Validation loss by epoch: 0.121, **0.115**,
+  0.123, 0.123 (lower than any 1.5B run, whose best was 0.133).
+
+**Checkpoint choice (validation, 38 bugs)**
+
+| Checkpoint | Epoch | Resolved | Patch failed | Tests failed |
+|---|---|---|---|---|
+| checkpoint-28 | 1 | **4** (chosen) | 16 | 18 |
+| checkpoint-56 | 2 | 2 | 18 | 18 |
+| checkpoint-84 | 3 | 1 | 21 | 16 |
+| checkpoint-112 | 4 | 3 | 21 | 14 |
+| Untrained 3B (Exp 3-base) | — | 0 | 24 | 14 |
+
+Every 3B checkpoint resolved at least one validation bug; the best 1.5B
+checkpoint of Exp 2b resolved 1.
+
+**Test (40 bugs, scored once with checkpoint-28)**
+
+| Run | Resolved | Patch failed | Tests failed | Touches the buggy line |
+|---|---|---|---|---|
+| Exp 0: 1.5B untrained | 2 | 29 | 9 | 7 |
+| Exp 2b: 1.5B, 222 records | 4 | 17 | 19 | 6 |
+| Exp 3-base: 3B untrained | 3 | 30 | 7 | 5 |
+| **Exp 3: 3B, 222 records** | **6** | 17 | 17 | 6 |
+
+- Resolved: records 021, 072, 076, 077, 191, 212. Four of them were solved by
+  some 1.5B run (072, 076, 077 by Exp 2b; 191 by Exp 2); 021 and 212 by the
+  untrained 3B model.
+- Exp 3-base resolves 021, 059, 212.
+
+**Observations**
+- Best test score so far (6/40), but 6 vs 4 (Exp 2b) on 40 bugs is still
+  within noise on its own.
+- Validation and test point the same way: summed over both (78 bugs), the
+  fine-tuned 3B resolves 10, Exp 2b 5, the untrained 3B 3. The validation
+  number is slightly optimistic, since it was used to choose the checkpoint.
+- Fine-tuning helped the 3B model more than the 1.5B: 3 → 6 on test and
+  0 → 4 on validation, against 2 → 4 and 1 → 1 for the 1.5B.
+- "Touches the buggy line" did not rise (6/40). The extra solved bugs come
+  from writing correct fixes once the line is found, not from finding more
+  buggy lines.
+- Again the first epoch was the best checkpoint; validation loss was lowest
+  after epoch 2.
+
+**Conclusion.** The first result that looks like a real improvement over
+the untrained model, but still within noise on 40 bugs. Model size matters
+more than the amount of data so far. To be sure, a larger test set or several
+seeds would be needed.
+
+**Predictions and results:** `predictions/exp3base_*.jsonl`,
+`predictions/exp3_ckpt*_validation.jsonl`, `predictions/exp3_ckpt28_test40.jsonl`;
+`results/exp3base_*`, `results/exp3_*`.

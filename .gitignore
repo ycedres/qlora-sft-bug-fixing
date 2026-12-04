@@ -7,6 +7,7 @@ data/
 
 # Local-only files: logs contain machine paths; .bak are pre-fix copies
 train.log
+*_train.log
 *.gen.log
 *.bak
 

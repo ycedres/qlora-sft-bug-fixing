@@ -13,9 +13,10 @@ are added to their entry, so every row in the summary is comparable.
 
 | Exp | Date | Model | Train data | Train rows | Val resolved | Test resolved (/40) | Notes |
 |---|---|---|---|---|---|---|---|
-| 0 | 2026-12-02 | Qwen2.5-Coder-1.5B, untrained | — | — | 0/21 (old split) | *to re-score* | 2/27 on the old test split |
-| 1 | 2026-12-02 | Qwen2.5-Coder-1.5B, QLoRA | 100-record release, `train.jsonl` | 52 | 2/21 (old split) | *to re-score* | 2/27 on the old test split |
-| 2 | planned | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train_augmented.jsonl` | 444 | | | |
+| 0 | 2026-12-02 | Qwen2.5-Coder-1.5B, untrained | — | — | 0/21 (old split) | 2 | patch failed 29, tests failed 9 |
+| 1 | 2026-12-02 | Qwen2.5-Coder-1.5B, QLoRA | 100-record release, `train.jsonl` | 52 | 2/21 (old split) | 2 | patch failed 22, tests failed 16 |
+| 2b | 2026-12-04 | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train.jsonl` | 222 | 1/38 (ckpt-28) | 4 | patch failed 17, tests failed 19 |
+| 2 | 2026-12-04 | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train_augmented.jsonl` | 444 | 2/38 (ckpt-56) | 2 | patch failed 21, tests failed 17 |
 
 ---
 
@@ -34,6 +35,8 @@ small model improve on held-out bugs after fine-tuning?
   cosine schedule, batch 1 × gradient accumulation 8, 4 epochs = 28 steps,
   one checkpoint per epoch (`checkpoint-7`, `-14`, `-21`, `-28`), seed 42.
 - Generation: greedy, one diff per example.
+- Checkpoints: moved on 2026-12-04 from `out/qwen-coder-1.5b-lora/` to
+  `out/exp1-qwen1.5b-lora/` so later training does not overwrite them.
 
 **Results (old splits)**
 
@@ -60,45 +63,153 @@ small model improve on held-out bugs after fine-tuning?
 **Conclusion.** The pipeline works. 52 training examples were not enough to
 teach the model where bugs are.
 
-**Re-scored on the 40-record test split:** *pending* (see Exp 2 steps).
+**Re-scored on the 40-record test split (2026-12-04)**
+
+Same models, no retraining: the untrained model and `checkpoint-7`, greedy
+generation, dataset generator commit `0659f8b`. The harness check scored the
+reference fixes 40/40.
+
+| Run | Resolved (/40) | Patch failed | Tests failed | On the original 27 | On the 13 new |
+|---|---|---|---|---|---|
+| Exp 0: untrained | 2 | 29 | 9 | 2 resolved, 19 / 6 | 0 resolved, 10 / 3 |
+| Exp 1: checkpoint-7 | 2 | 22 | 16 | 2 resolved, 12 / 13 | 0 resolved, 10 / 3 |
+
+- **Reproducible.** On the original 27 bugs both runs produced the same diffs
+  as on 2026-12-02 (27/27 identical), so the status counts are unchanged.
+- **Different bugs solved.** Exp 0 resolves records 021 and 070; Exp 1
+  resolves 072 and 076. Same count, different bugs: more evidence that the
+  difference between them is noise.
+- **The 13 new test bugs** (from `salt/modules`, `salt/states` and more
+  `salt/utils` files) are solved by neither run.
+- Predictions: `predictions/exp0_test40.jsonl`, `predictions/exp1_test40.jsonl`;
+  results: `results/exp0_test40/`, `results/exp1_test40/`,
+  `results/reference_test40/`.
+
+**Baseline for Exp 2b and Exp 2: 2/40 resolved.**
 
 ---
 
-## Exp 2 — 300-record dataset with augmentation (planned)
+## Exp 2b — 300-record dataset, no augmentation (2026-12-04)
 
-**What changes from Exp 1** (everything else stays the same)
-1. More records: 300-record release (generator commit `0659f8b`), splits
-   222 train / 38 validation / 40 test. The original 100 records are still
-   included; the 27 original test records are unchanged.
-2. Augmentation: training on `train_augmented.jsonl` (444 rows): each train
-   record plus a copy with a wider code excerpt and the same target diff.
+**Question.** Does training on more records (52 → 222) help, with everything
+else as in Exp 1?
 
-Two things change at once, so Exp 2 alone cannot say which of them helped.
-To separate them, also run Exp 2b: the same, but with
-`TRAIN_FILE=train.jsonl` (222 rows, no augmentation), compared at a similar
-number of optimizer steps.
+**Inputs**
+- Code: sft-trial commit `4ce9d07` plus uncommitted `LAB_BOOK.md` / `.gitignore`
+  changes; `train.py` unchanged.
+- Dataset: generator commit `0659f8b`, `TRAIN_FILE=train.jsonl`
+  (222 train / 38 validation / 40 test). Masking check: ok on 222 examples.
+- Model and training settings: as Exp 1 (QLoRA r16/α32, lr 2e-4, cosine,
+  batch 1 × accumulation 8, 4 epochs, seed 42) → 28 steps per epoch, 112 total.
+- Checkpoints: `out/exp2b-qwen1.5b-lora/checkpoint-28`, `-56`, `-84`, `-112`.
 
-**Steps**
-1. Re-score Exp 0 and Exp 1 on the 40-record test split (no training needed):
-   ```bash
-   python generate.py --split test --out predictions/exp0_test40.jsonl
-   python generate.py --split test --adapter out/qwen-coder-1.5b-lora/checkpoint-7 \
-       --out predictions/exp1_test40.jsonl
-   python3 evaluate.py --split test --predictions predictions/exp0_test40.jsonl --out results/exp0_test40
-   python3 evaluate.py --split test --predictions predictions/exp1_test40.jsonl --out results/exp1_test40
-   ```
-   Fill in the summary table. Move or rename `out/qwen-coder-1.5b-lora`
-   before training Exp 2 so it is not overwritten.
-2. Prepare data and train: `python prepare_data.py` (444 / 38 / 40),
-   `python check_masking.py`, `python train.py`. Checkpoints are
-   `checkpoint-56`, `-112`, `-168`, `-224`.
-3. Score every checkpoint on validation (38); choose one; score test (40)
-   once with it.
+**Training**
+- 6 min 10 s, peak 2.11 GiB VRAM.
+- Training loss 0.36 → 0.04. Validation loss by epoch: 0.140, **0.133**,
+  0.146, 0.148 (lowest after epoch 2, then rising: overfitting begins).
 
-**Inputs:** *(fill in: sft-trial commit, any changes to train.py)*
+**Checkpoint choice (validation, 38 bugs)**
 
-**Results:** *(fill in)*
+| Checkpoint | Epoch | Resolved | Patch failed | Tests failed |
+|---|---|---|---|---|
+| checkpoint-28 | 1 | **1** (chosen) | 16 | 21 |
+| checkpoint-56 | 2 | 0 | 23 | 15 |
+| checkpoint-84 | 3 | 0 | 12 | 26 |
+| checkpoint-112 | 4 | 0 | 14 | 24 |
+| Untrained model, for context | — | 1 | 29 | 8 |
 
-**Observations:** *(fill in)*
+**Test (40 bugs, scored once with checkpoint-28)**
 
-**Conclusion:** *(fill in)*
+| Run | Resolved | Patch failed | Tests failed |
+|---|---|---|---|
+| Exp 0: untrained | 2 | 29 | 9 |
+| Exp 1: 52 records | 2 | 22 | 16 |
+| **Exp 2b: 222 records** | **4** | 17 | 19 |
+
+- Resolved: records 012, 072, 076, 077. 072 and 076 were also solved by
+  Exp 1.
+- In both Exp 1 and Exp 2b, 6 of 40 diffs remove the same line as the
+  reference fix, i.e. touch the buggy line.
+
+**Observations**
+- 4/40 vs 2/40 is a difference of two bugs: within noise for 40 examples.
+- On validation, the best checkpoint (1/38) is no better than the untrained
+  model (1/38).
+- The format keeps improving with training (patches rejected: 29 → 22 → 17),
+  but the model does not get better at finding the buggy line (6/40 in both
+  runs). The extra records did not change that.
+- The lowest validation loss (checkpoint-56) resolved 0/38: loss on the
+  reference diff does not predict whether the model's own diff fixes the bug.
+
+**Conclusion.** Four times more training records, at this model size and with
+these settings, gave no clear improvement. The limit is finding the bug, not
+writing the diff.
+
+**Predictions and results:** `predictions/exp2b_ckpt*_validation.jsonl`,
+`predictions/exp2b_ckpt28_test40.jsonl`, `predictions/exp0_validation38.jsonl`;
+`results/exp2b_*`, `results/exp0_validation38/`.
+
+---
+
+## Exp 2 — 300-record dataset with augmentation (2026-12-04)
+
+**Question.** Does augmentation (a wider-excerpt copy of each training record)
+help, compared with Exp 2b?
+
+**Inputs**
+- Code: sft-trial commit `4ce9d07` plus uncommitted `LAB_BOOK.md` / `.gitignore`
+  changes; `train.py` unchanged.
+- Dataset: generator commit `0659f8b`, `train_augmented.jsonl`
+  (444 rows = 222 records + 222 wider copies; 38 validation / 40 test).
+  Masking check: ok on 444 examples.
+- Model and training settings: as Exp 1 and 2b → 56 steps per epoch, 224 total.
+- Checkpoints: `out/exp2-qwen1.5b-lora/checkpoint-56`, `-112`, `-168`, `-224`.
+
+**Training**
+- 15 min 55 s, peak 2.15 GiB VRAM.
+- Training loss 0.34 → 0.03. Validation loss by epoch: **0.133**, 0.147,
+  0.169, 0.179 (lowest after epoch 1, then rising steadily: overfitting).
+
+**Checkpoint choice (validation, 38 bugs)**
+
+| Checkpoint | Epoch | Resolved | Patch failed | Tests failed |
+|---|---|---|---|---|
+| checkpoint-56 | 1 | **2** (chosen) | 18 | 18 |
+| checkpoint-112 | 2 | 0 | 19 | 19 |
+| checkpoint-168 | 3 | 1 | 19 | 18 |
+| checkpoint-224 | 4 | 0 | 21 | 17 |
+
+`checkpoint-112` has had the same number of steps as Exp 2b's final
+checkpoint; it resolved 0/38, like Exp 2b's.
+
+**Test (40 bugs, scored once with checkpoint-56)**
+
+| Run | Resolved | Patch failed | Tests failed | Touches the buggy line |
+|---|---|---|---|---|
+| Exp 0: untrained | 2 | 29 | 9 | — |
+| Exp 1: 52 records | 2 | 22 | 16 | 6 |
+| Exp 2b: 222 records | 4 | 17 | 19 | 6 |
+| **Exp 2: 222 records + augmentation** | **2** | 21 | 17 | 7 |
+
+- Resolved: records 076 (also solved by Exp 1 and 2b) and 191 (new).
+- "Touches the buggy line" = the diff removes a line that the reference fix
+  removes.
+
+**Observations**
+- 2/40 vs 4/40 (Exp 2b): within noise. Augmentation did not help.
+- Every fine-tuned run scores 2–4/40, the same range as the untrained model.
+- In all three fine-tuned runs the best checkpoint (on validation bugs
+  resolved) was after the first epoch. In Exp 2b and Exp 2 the validation loss
+  also rose after epoch 1 or 2: further epochs mostly memorise the training
+  set.
+- The model finds the buggy line in 6–7 of 40 bugs whatever the data. That is
+  the bottleneck, not the output format.
+
+**Conclusion.** With Qwen2.5-Coder-1.5B and these settings, neither more
+records (Exp 2b) nor augmentation (Exp 2) improved bug fixing beyond noise.
+The next variable to change is the model size (for example
+Qwen2.5-Coder-3B with the same data and settings), and training for fewer
+epochs (one or two), since the first epoch was always the best.
+
+**Predictions and results:** `predictions/exp2_ckpt*_validation.jsonl`,
+`predictions/exp2_ckpt56_test40.jsonl`; `results/exp2_*`.

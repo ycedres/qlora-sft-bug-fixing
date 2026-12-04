@@ -34,8 +34,9 @@ The pipeline works; the model did not improve on held-out bugs.
 - The fine-tuned model learned the diff format (right file, one-line change,
   fewer rejected patches) but usually edits the wrong line. A difference of
   one or two examples out of 27 is noise.
-- Next step: re-run on the 300-record release with `train_augmented.jsonl`,
-  and try a 3B model, which fits easily given the 2 GiB peak.
+- Next step: re-run on the 300-record release with `train_augmented.jsonl`
+  (Exp 2 in `LAB_BOOK.md`), and try a 3B model, which fits easily given the
+  2 GiB peak.
 
 ## Training data
 
@@ -67,9 +68,9 @@ the augmented file gives 56 optimizer steps per epoch, 224 in total, and
 checkpoints `checkpoint-56`, `-112`, `-168` and `-224`. The longest training
 example is 1,316 tokens, below `max_length=2048`, so nothing is truncated.
 
-When reporting test results, give them on the 27 test records of the first
-trial (unchanged in the current release, so directly comparable to the table
-above) and on all 40.
+Experiments and their results are recorded in `LAB_BOOK.md`. All results there
+are reported on the current 40-record test split; the first trial is re-scored
+on it so that every run is comparable.
 
 ## Contents
 
@@ -81,6 +82,7 @@ above) and on all 40.
 | `train.py` | QLoRA training (4-bit NF4, LoRA r16/α32 on all linear layers, lr 2e-4, 4 epochs, checkpoint per epoch). |
 | `generate.py` | Greedy generation of one diff per example, for the base model or a LoRA adapter. |
 | `evaluate.py` | Applies each diff to the buggy snapshot and runs the hidden tests in the dataset repo's sandbox. |
+| `LAB_BOOK.md` | Record of every experiment: inputs, results, observations. |
 | `requirements-lock.txt` | Exact package versions used (`pip freeze`). |
 | `predictions/*.jsonl` | Model outputs: `id`, raw text, extracted diff. |
 | `results/*/summary.json` | Per-example status and totals for each evaluation. |

@@ -19,6 +19,7 @@ are added to their entry, so every row in the summary is comparable.
 | 2 | 2026-12-04 | Qwen2.5-Coder-1.5B, QLoRA | 300-record release, `train_augmented.jsonl` | 444 | 2/38 (ckpt-56) | 2 | patch failed 21, tests failed 17 |
 | 3-base | 2026-12-04 | Qwen2.5-Coder-3B, untrained | — | — | 0/38 | 3 | patch failed 30, tests failed 7 |
 | 3 | 2026-12-04 | Qwen2.5-Coder-3B, QLoRA | 300-record release, `train.jsonl` | 222 | 4/38 (ckpt-28) | 6 | patch failed 17, tests failed 17 |
+| 4 | 2026-12-04 | 1.5B and 3B, QLoRA, seeds 43 and 44 | 300-record release, `train.jsonl` | 222 | 1.5B: 1, 1 · 3B: 4, 4 | 1.5B: 3, 1 · 3B: 2, 6 | seed check; see entry |
 
 ---
 
@@ -288,3 +289,69 @@ seeds would be needed.
 **Predictions and results:** `predictions/exp3base_*.jsonl`,
 `predictions/exp3_ckpt*_validation.jsonl`, `predictions/exp3_ckpt28_test40.jsonl`;
 `results/exp3base_*`, `results/exp3_*`.
+
+---
+
+## Exp 4 — repeat Exp 2b and Exp 3 with other seeds (2026-12-04)
+
+**Question.** Is Exp 3's 6/40 vs Exp 2b's 4/40 a real difference, or the luck
+of one training run? The seed changes the LoRA starting weights and the order
+of the training examples; generation stays greedy.
+
+**Plan**
+- Same as Exp 2b (1.5B) and Exp 3 (3B): `train.jsonl` (222), same settings.
+  Only the seed changes: 43 and 44 (Exp 2b and 3 used 42).
+- Runner: `./run_seed.sh <name> <seed>`. `train.py` now reads `SEED` and `OUT`
+  from the environment; the defaults (42, `out/qwen-coder-1.5b-lora`) are
+  unchanged, so earlier runs are reproduced as before.
+- Checkpoint choice, fixed before running: most validation bugs resolved; on a
+  tie, the earliest checkpoint. Test scored once with it.
+- Report mean and range over the three seeds (42, 43, 44) for each model.
+
+**Results by seed** (validation /38 at the chosen checkpoint; test /40)
+
+| Model | Seed | Chosen checkpoint | Validation | Test | Test: patch failed | Test: tests failed |
+|---|---|---|---|---|---|---|
+| 1.5B | 42 (Exp 2b) | 28 | 1 | 4 | 17 | 19 |
+| 1.5B | 43 | 28 | 1 | 3 | 27 | 10 |
+| 1.5B | 44 | 28 | 1 | 1 | 19 | 20 |
+| 3B | 42 (Exp 3) | 28 | 4 | 6 | 17 | 17 |
+| 3B | 43 | 56 | 4 | 2 | 20 | 18 |
+| 3B | 44 | 56 | 4 | 6 | 13 | 21 |
+
+| Model | Validation, mean (range) | Test, mean (range) | Untrained (val / test) |
+|---|---|---|---|
+| 1.5B | 1.0 (1–1) | 2.7 (1–4) | 1 / 2 |
+| 3B | 4.0 (4–4) | 4.7 (2–6) | 0 / 3 |
+
+- Training: 1.5B ~6 min and 2.11 GiB peak per run; 3B ~12 min and 3.37 GiB.
+  Validation loss lowest after epoch 2 in all four runs.
+
+**Correction during the run.** `run_seed.sh` first ordered checkpoints as
+text (112, 28, 56, 84), so on a tie it did not take the earliest checkpoint as
+the rule says. This affected only 1.5B seed 43 (checkpoints 28, 84 and 112 tied
+at 1/38): it chose `checkpoint-112` and scored test 2/40. The script was fixed
+(`sort -V`) and test was scored with the rule's choice, `checkpoint-28`:
+3/40, the number used above. Both results are kept in `results/`.
+
+**Observations**
+- Validation separates the models clearly: the 3B resolves 4/38 in every seed,
+  the 1.5B 1/38 in every seed (the same as the untrained 1.5B).
+- On test the 3B is ahead on average (4.7 vs 2.7) but the ranges overlap:
+  3B seed 43 scored 2/40, below the 1.5B's best. One training run moves the
+  test score by up to ±2 bugs, so single runs cannot compare models of similar
+  strength.
+- Fine-tuning the 1.5B does not beat its untrained model (mean 2.7 vs 2 on
+  test, 1 vs 1 on validation). Fine-tuning the 3B does (4.7 vs 3 on test,
+  4 vs 0 on validation).
+- The best checkpoint was epoch 1 for 1.5B and for 3B seed 42, but epoch 2
+  for 3B seeds 43 and 44. Training for only one epoch is not supported.
+
+**Conclusion.** Model size matters: the fine-tuned 3B is consistently better on
+validation and better on average on test; the 1.5B gains nothing reliable from
+fine-tuning. Test differences of 2 bugs between single runs are noise; compare
+means over seeds.
+
+**Predictions and results:** `predictions/exp4-*`, `results/exp4-*`; training
+logs `exp4-*_train.log` (not committed); checkpoints `out/exp4-*`.
+

@@ -5,7 +5,8 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from trl import SFTConfig, SFTTrainer
 
 MODEL = os.environ["MODEL"]
-OUT = "out/qwen-coder-1.5b-lora"
+OUT = os.environ.get("OUT", "out/qwen-coder-1.5b-lora")
+SEED = int(os.environ.get("SEED", "42"))
 
 tok = AutoTokenizer.from_pretrained(MODEL)
 bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
@@ -37,7 +38,7 @@ cfg = SFTConfig(
     eval_strategy="epoch",
     save_strategy="epoch",
     logging_steps=1,
-    seed=42,
+    seed=SEED,
     report_to=[],
 )
 

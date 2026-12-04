@@ -6,11 +6,18 @@ execution-verified Salt bug-fix dataset from the
 `bug-fix-synthetic-generator` repository. Each example is a synthetic issue
 plus an excerpt of the buggy file; the target is a unified diff that fixes it.
 
+Training uses the dataset's `data/sft/train_augmented.jsonl` (see
+[Training data](#training-data)).
+
 The goal of this trial was to prove the pipeline end to end: training fits in
 8 GB, the loss covers only the diff, and generated diffs are scored by running
 hidden tests, not by text similarity.
 
-## Result
+## Result (first trial, 100-record dataset)
+
+This result is from the first run, on the 100-record release of the dataset
+(52 train / 21 validation / 27 test, `train.jsonl`, no augmentation). It has
+not been repeated on the current 300-record release yet.
 
 The pipeline works; the model did not improve on held-out bugs.
 
@@ -27,15 +34,49 @@ The pipeline works; the model did not improve on held-out bugs.
 - The fine-tuned model learned the diff format (right file, one-line change,
   fewer rejected patches) but usually edits the wrong line. A difference of
   one or two examples out of 27 is noise.
-- Next step: more and more varied training data (the dataset has 52 training
-  examples), and a 3B model, which fits easily given the 2 GiB peak.
+- Next step: re-run on the 300-record release with `train_augmented.jsonl`,
+  and try a 3B model, which fits easily given the 2 GiB peak.
+
+## Training data
+
+The dataset repository exports two training files with the same 222 train
+records:
+
+| File | Rows | Contents |
+|---|---|---|
+| `train.jsonl` | 222 | One row per record: issue + buggy function excerpt → fix diff. |
+| `train_augmented.jsonl` | 444 | The same 222 rows, plus one copy of each with a wider excerpt (up to 30 extra lines of the buggy file on each side) and the same target diff. |
+
+`prepare_data.py` uses `train_augmented.jsonl` by default, so the model also
+learns to find the bug in more surrounding code. The wider excerpts never
+contain a line that the fix adds. Validation (38) and test (40) are never
+augmented, so both training files are scored on the same examples.
+
+To train on the plain file instead, for a comparison:
+
+```bash
+TRAIN_FILE=train.jsonl python prepare_data.py     # 222 / 38 / 40
+```
+
+Each target diff appears twice in the augmented file, so one epoch on it is
+roughly two epochs of targets. When comparing the two files, compare runs with
+the same number of optimizer steps, not the same number of epochs.
+
+With the settings in `train.py` (batch 1, gradient accumulation 8, 4 epochs),
+the augmented file gives 56 optimizer steps per epoch, 224 in total, and
+checkpoints `checkpoint-56`, `-112`, `-168` and `-224`. The longest training
+example is 1,316 tokens, below `max_length=2048`, so nothing is truncated.
+
+When reporting test results, give them on the 27 test records of the first
+trial (unchanged in the current release, so directly comparable to the table
+above) and on all 40.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
 | `check_env.py` | Checks CUDA, Blackwell (`sm_120`) kernels, bf16 and a 4-bit matmul on the GPU. |
-| `prepare_data.py` | Converts the dataset's chat JSONL into prompt/completion JSONL in `data/`. |
+| `prepare_data.py` | Converts the dataset's chat JSONL into prompt/completion JSONL in `data/`; uses `train_augmented.jsonl` for training unless `TRAIN_FILE` is set. |
 | `check_masking.py` | Asserts that the training loss covers only the diff, through the trainer's real data loader. |
 | `train.py` | QLoRA training (4-bit NF4, LoRA r16/α32 on all linear layers, lr 2e-4, 4 epochs, checkpoint per epoch). |
 | `generate.py` | Greedy generation of one diff per example, for the base model or a LoRA adapter. |
@@ -78,8 +119,8 @@ export MODEL=$PWD/models/qwen2.5-coder-1.5b-instruct
 hf download Qwen/Qwen2.5-Coder-1.5B-Instruct --local-dir "$MODEL"
 
 # Data and loss-masking check
-python prepare_data.py                            # 52 / 21 / 27
-python check_masking.py                           # "masking ok on 52 examples"
+python prepare_data.py                            # 444 / 38 / 40 (train_augmented.jsonl)
+python check_masking.py                           # "masking ok on 444 examples"
 
 # Baseline: generate with the untrained model
 python generate.py --split validation --out predictions/baseline_validation.jsonl
@@ -87,12 +128,12 @@ python generate.py --split test --out predictions/baseline_test.jsonl
 
 # Train, then generate validation diffs for each checkpoint
 python train.py
-python generate.py --split validation --adapter out/qwen-coder-1.5b-lora/checkpoint-7 \
-    --out predictions/ft_ckpt7_validation.jsonl
+python generate.py --split validation --adapter out/qwen-coder-1.5b-lora/checkpoint-56 \
+    --out predictions/ft_ckpt56_validation.jsonl
 
 # Score (system python3, standard library only; run preflight once first)
 (cd "$DATASET_REPO" && python3 -m generator.build preflight)
-python3 evaluate.py --split test --reference --out results/reference_test   # expect 27/27
+python3 evaluate.py --split test --reference --out results/reference_test   # expect 40/40
 python3 evaluate.py --split validation --predictions predictions/baseline_validation.jsonl \
     --out results/baseline_validation
 ```

@@ -21,4 +21,4 @@ for batch in trainer.get_train_dataloader():
         trained = tok.decode(ids[labels != -100], skip_special_tokens=True).strip()
         assert trained in targets, "loss covers more than the diff:\n" + trained[:300]
         checked += 1
-print("masking ok on", checked, "examples")   # expect 52
+print("masking ok on", checked, "examples")   # expect 444 (222 with TRAIN_FILE=train.jsonl)
